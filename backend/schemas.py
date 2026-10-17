@@ -54,9 +54,9 @@ class ComponentResponse(ComponentBase):
 #BOM and Projects
 class BOMItemCreate(BaseModel):
     component_id: int
-    quantity: int = Field(gt=0, exaples=[5])
+    quantity: int = Field(gt=0, examples=[5])
 
-class ProectCreate(BaseModel):
+class ProjectCreate(BaseModel):
     name: str = Field(examples=["5V USB-C Regulator"])
     description: Optional[str] = None
     items: List[BOMItemCreate]
