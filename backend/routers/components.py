@@ -9,30 +9,34 @@ from database import get_db
 
 router = APIRouter(prefix="/components", tags=["Components Inventory"])
 
-DatabeseDep = Annotated[Session, Depends(get_db)]
+DatabaseDep = Annotated[Session, Depends(get_db)]
 
 
 @router.get("/", response_model=list[ComponentResponse])
 def list_components(
-    db: DatabeseDep,
+    db: DatabaseDep,
     search: Annotated[str | None, Query(description="Filter by part name")] = None,
-    catergory: Annotated[str | None, Query(description="Filter by category")] = None,
-    low_stock_only: Annotated[bool, Query(description="Only items at/below threshold")] = False
+    category: Annotated[str | None, Query(description="Filter by category")] = None,
+    low_stock_only: Annotated[bool, Query(description="Only items at/below threshold")] = False,
+    skip: Annotated[int, Query(ge=0, description="Number of records to skip")] = 0,
+    limit: Annotated[int, Query(ge=1, description="Maximum number of records to return")] = 50
 ):
     stmt = select(Component).options(joinedload(Component.location)).order_by(Component.name)
 
     if search:
         stmt = stmt.where(Component.name.ilike(f"%{search.strip()}%"))
-    if catergory:
-        stmt = stmt.where(Component.category.ilike(catergory.strip()))
+    if category:
+        stmt = stmt.where(Component.category.ilike(category.strip()))
     if low_stock_only:
         stmt = stmt.where(Component.quantity <= Component.min_threshold)
 
+    stmt = stmt.offset(skip).limit(limit)
+    
     return db.scalars(stmt).all()
 
 
 @router.get("/{component_id}", response_model=ComponentResponse)
-def get_component(component_id: int, db: DatabeseDep):
+def get_component(component_id: int, db: DatabaseDep):
     stmt = (
         select(Component)
         .options(joinedload(Component.location))
@@ -48,7 +52,7 @@ def get_component(component_id: int, db: DatabeseDep):
 
 
 @router.post("/", response_model=ComponentResponse, status_code=status.HTTP_201_CREATED)
-def create_compomemt(comp_in: ComponentCreate, db: DatabeseDep):
+def create_component(comp_in: ComponentCreate, db: DatabaseDep):
     if comp_in.location_id is not None and not db.get(StorageLocation, comp_in.location_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -62,7 +66,7 @@ def create_compomemt(comp_in: ComponentCreate, db: DatabeseDep):
     return new_comp
 
 @router.patch("/{component_id}", response_model=ComponentResponse)
-def update_component(component_id: int, comp_in: ComponentUpdate, db: DatabeseDep):
+def update_component(component_id: int, comp_in: ComponentUpdate, db: DatabaseDep):
     comp = db.get(Component, component_id)
     if not comp:
         raise HTTPException(
@@ -87,7 +91,7 @@ def update_component(component_id: int, comp_in: ComponentUpdate, db: DatabeseDe
 
 
 @router.patch("/{component_id}/adjust-stock", response_model=ComponentResponse)
-def adjust_stock(component_id: int, audit: StockAdjustment, db: DatabeseDep):
+def adjust_stock(component_id: int, audit: StockAdjustment, db: DatabaseDep):
     comp = db.get(Component, component_id)
     if not comp:
         raise HTTPException(
@@ -109,7 +113,7 @@ def adjust_stock(component_id: int, audit: StockAdjustment, db: DatabeseDep):
 
 
 @router.delete("/{component_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_component(component_id: int, db: DatabeseDep):
+def delete_component(component_id: int, db: DatabaseDep):
     comp = db.get(Component, component_id)
     if not comp:
         raise HTTPException(

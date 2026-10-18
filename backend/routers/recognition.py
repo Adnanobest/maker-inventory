@@ -7,7 +7,7 @@ from services import decode_resistor_image
 router = APIRouter(prefix="/recognition", tags=["Computer Vision"])
 
 ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"]
-
+MAX_IMAGE_SIZE = 10500000 #almost 10MB
 
 @router.post("/scan-resistor", response_model=ResistorScanResponse)
 def scan_resistor(
@@ -17,6 +17,12 @@ def scan_resistor(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Unsupported file type '{image.content_type}'. Upload a JPEG, PNG, or WEBP image."
+        )
+
+    if image.size is not None and image.size > MAX_IMAGE_SIZE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Uploaded image size is {image.size / 1_000_000:.2f} MB, which exceeds the maximum size of 10MB."
         )
 
     image_bytes = image.file.read()

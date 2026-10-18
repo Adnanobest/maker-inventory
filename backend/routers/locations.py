@@ -33,12 +33,12 @@ def get_location(location_id: int, db: DatabaseDep):
 
 @router.post("/", response_model=LocationResponse, status_code=status.HTTP_201_CREATED)
 def create_location(location_in: LocationCreate, db: DatabaseDep):
-    existing_stnt = select(StorageLocation).where(
+    existing_stmt = select(StorageLocation).where(
         StorageLocation.cabinet == location_in.cabinet,
         StorageLocation.drawer == location_in.drawer,
         StorageLocation.compartment == location_in.compartment
     )
-    if db.scalar(existing_stnt):
+    if db.scalar(existing_stmt):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This exact cabinet/drawer/compartment combination already exists"

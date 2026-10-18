@@ -150,7 +150,7 @@ class BOMItemResponse(BaseModel):
     @computed_field(description="Subtotal cost for this BOM line item (unit_price * quantity_required)")
     @property
     def line_cost(self) -> float:
-        return round(self.component.unit_price * self.quantity_required)
+        return round(self.component.unit_price * self.quantity_required, 2)
 
     @computed_field(description="Deficit count if required quantity exceeds available stock, otherwise 0")
     @property
@@ -162,7 +162,7 @@ class ShortageDetail(BaseModel):
     component_name: str = Field(description="Name of the short component")
     required: int = Field(description="Quantity needed for the build")
     available: int = Field(description="Quantity currently in stock")
-    missing: int = Field(description="net shortage count (required - available)")
+    missing: int = Field(description="Net shortage count (required - available)")
 
 class ProjectCreate(BaseModel):
     name: str = Field(
@@ -188,7 +188,7 @@ class ProjectResponse(BaseModel):
     items: list[BOMItemResponse] = Field(description="Complete Bill of Materials line items with stock state and cost")
     model_config = ConfigDict(from_attributes=True)
 
-    @computed_field(description="Total etimated cost to assemble one unit of the project")
+    @computed_field(description="Total estimated cost to assemble one unit of the project")
     @property
     def total_build_cost(self) -> float:
         return round(sum(item.line_cost for item in self.items), 2)
@@ -214,7 +214,7 @@ class ProjectResponse(BaseModel):
                 result.append(short_item)
         return result
 
-class BuildExcutionResponse(BaseModel):
+class BuildExecutionResponse(BaseModel):
     project_id: int = Field(description="ID of built project")
     project_name: str = Field(description="Name of the built project")
     status: str = Field(description="Transaction outcome status", examples=["completed"])
@@ -226,7 +226,7 @@ class BuildExcutionResponse(BaseModel):
 class ResistorScanResponse(BaseModel):
     bands: list[str] = Field(
         description="Detected EIA color bands ordered from left to right",
-        examples=[["red", "red", "brown", "gold"]]
+        examples=[["brown", "black", "orange", "gold"]]
     )
     value_ohms: float = Field(
         description="Calculated electrical resistance value in Ohms",

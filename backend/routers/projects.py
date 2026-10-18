@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 from typing import Annotated
 
-from schemas import BuildExcutionResponse, ProjectCreate, ProjectResponse                   
+from schemas import BuildExecutionResponse, ProjectCreate, ProjectResponse                   
 from models import Component, Project, ProjectItem
 from database import get_db
 
@@ -82,7 +82,7 @@ def create_project(project_in: ProjectCreate, db: DatabaseDep):
     return _get_project_with_bom(new_project.id, db)
 
 
-@router.post("/{project_id}/build", response_model=BuildExcutionResponse)
+@router.post("/{project_id}/build", response_model=BuildExecutionResponse)
 def execute_project_build(project_id: int, db: DatabaseDep):
     project = _get_project_with_bom(project_id, db)
 
@@ -131,7 +131,7 @@ def execute_project_build(project_id: int, db: DatabaseDep):
             }
         ) from exc
 
-    return BuildExcutionResponse(
+    return BuildExecutionResponse(
         project_id=project.id,
         project_name=project.name,
         status="completed",
