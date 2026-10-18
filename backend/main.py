@@ -1,28 +1,43 @@
-from fastapi import FastAPI, UploadFile, File
-from schemas import ComponentCreate, ComponentResponse
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 
-app = FastAPI()
+from database import Base, engine
+from routers import components, locations, projects, recognition
 
-temp_db = []
 
-@app.post("/components", response_model=ComponentResponse)
-def create_component(item: ComponentCreate):
-    new_item = item.model_dump()
-    new_item['id'] = len(temp_db) + 1
-    temp_db.append(new_item)
-    return new_item
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Ensures SQLite/PostgreSQL tables exist on startup
+    Base.metadata.create_all(bind=engine)
+    yield
 
-@app.get("/components")
-def list_components():
-    return temp_db
 
-@app.post("/scan-resistor")
-def scan_resistor(image: UploadFile = File(...)):
-    # Placeholder for image processing logic part
-    # returns a hardcoded response for demonstration purposes
-    return {
-        "bands": ["brown", "black", "red", "gold"],
-        "resistance_ohms": 1000,
-        "tolerance": 5,
-        "formatted": "1 kΩ ±5%"
-    }
+app = FastAPI(
+    title="Maker Inventory API",
+    version="1.0.0",
+    description="Automated Hardware Inventory, Atomic BOM Engine, and CV Resistor Recognition",
+    lifespan=lifespan
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+API_PREFIX = "/api/v1"
+app.include_router(locations.router, prefix=API_PREFIX)
+app.include_router(components.router, prefix=API_PREFIX)
+app.include_router(projects.router, prefix=API_PREFIX)
+app.include_router(recognition.router, prefix=API_PREFIX)
+
+
+@app.get("/health", tags=["System"])
+def health_check():
+    return {"status": "online","service": "Maker Inventory API" , "message": "Maker Inventory API is running"}
