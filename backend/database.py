@@ -1,10 +1,12 @@
-#to be filled by Eylul
 import os
 from collections.abc import Generator
+from pathlib import Path
+from dotenv import load_dotenv
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-# Uses SQLite locally by default; switches to PostgreSQL if DATABASE_URL is set
+load_dotenv(Path(__file__).resolve().parent / ".env")
+
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./inventory.db")
 
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
@@ -12,13 +14,13 @@ connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite")
 engine = create_engine(
     DATABASE_URL,
     connect_args=connect_args,
-    echo=False,  # Set to True if you want to see raw SQL queries printed in terminal
+    echo=False,
 )
 
 
 @event.listens_for(Engine, "connect")
 def enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
-    """Forces SQLite to enforce Foreign Key CASCADE and RESTRICT rules."""
+    """Enforces Foreign Key CASCADE and RESTRICT rules on SQLite connections."""
     if DATABASE_URL.startswith("sqlite"):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
@@ -34,7 +36,7 @@ class Base(DeclarativeBase):
 
 
 def get_db() -> Generator[Session, None, None]:
-    """FastAPI dependency that provides a transactional database session per request."""
+    """FastAPI request session dependency with guaranteed resource cleanup."""
     db = SessionLocal()
     try:
         yield db
