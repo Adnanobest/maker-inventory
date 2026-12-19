@@ -1,11 +1,15 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
 from typing import Annotated
 
 from schemas import BuildExecutionResponse, ProjectCreate, ProjectResponse                   
 from models import Component, Project, ProjectItem
 from database import get_db
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/projects", tags=["BOM & Builds", "Projects"])
 
@@ -51,7 +55,7 @@ def get_project(project_id: int, db: DatabaseDep):
 
 @router.post("/", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
 def create_project(project_in: ProjectCreate, db: DatabaseDep):
-    #merge duplicate components
+    #merge duplicate components so composite PK (project_id, component_id) never collides
     merged_quantities: dict[int, int] = {}
     for item in project_in.items:
         merged_quantities[item.component_id] = (
@@ -68,17 +72,24 @@ def create_project(project_in: ProjectCreate, db: DatabaseDep):
 
     new_project = Project(name=project_in.name, description=project_in.description)
     db.add(new_project)
-    db.flush()
+    try:
+        db.flush()
+        for comp_id, qty in merged_quantities.items():
+            db.add(
+                ProjectItem(
+                    project_id=new_project.id,
+                    component_id=comp_id,
+                    quantity_required=qty
+                )
+            )
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="One or more BOM components changed or no longer exist; please retry"
+        ) from exc
 
-    for comp_id, qty in merged_quantities.items():
-        bom_row = ProjectItem(
-            project_id=new_project.id,
-            component_id=comp_id,
-            quantity_required=qty
-        )
-        db.add(bom_row)
-
-    db.commit()
     return _get_project_with_bom(new_project.id, db)
 
 
@@ -92,10 +103,23 @@ def execute_project_build(project_id: int, db: DatabaseDep):
             detail="Project has no BOM items to build"
         )
 
+    #Lock referenced component rows in ascending ID order to prevent races & deadlocks
+    comp_ids = sorted(item.component_id for item in project.items)
+    locked_components = {
+        comp.id: comp
+        for comp in db.scalars(
+            select(Component)
+            .where(Component.id.in_(comp_ids))
+            .order_by(Component.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).all()
+    }
+
     #check for shortages
     shortages = []
     for item in project.items:
-        comp = item.component
+        comp = locked_components[item.component_id]
         if comp.quantity < item.quantity_required:
             shortages.append(
                 {
@@ -108,6 +132,7 @@ def execute_project_build(project_id: int, db: DatabaseDep):
             )
 
     if shortages:
+        db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
@@ -119,10 +144,11 @@ def execute_project_build(project_id: int, db: DatabaseDep):
     #Atomic stock deduction
     try:
         for item in project.items:
-            item.component.quantity -= item.quantity_required
+            locked_components[item.component_id].quantity -= item.quantity_required
         db.commit()
     except Exception as exc:
         db.rollback()
+        logger.exception("Atomic stock deduction failed for project_id=%s", project_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={

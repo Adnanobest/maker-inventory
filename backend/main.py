@@ -8,7 +8,7 @@ from routers import components, locations, projects, recognition
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Ensures SQLite/PostgreSQL tables exist on startup
+    # Ensures PostgreSQL tables exist on startup
     Base.metadata.create_all(bind=engine)
     yield
 

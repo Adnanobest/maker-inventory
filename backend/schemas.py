@@ -1,8 +1,10 @@
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 from services import generate_supplier_links
 
 #Locations
 class LocationBase(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     cabinet: str = Field(
         min_length=1, max_length=50,
         description="Primary storage cabinet identifier",
@@ -25,11 +27,13 @@ class LocationCreate(LocationBase):
 
 class LocationResponse(LocationBase):
     id: int = Field(description="Unique ID for the storage location")
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, str_strip_whitespace=True)
 
 
 #Components
 class ComponentBase(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     name: str = Field(
         min_length=1, max_length=120,
         description="Component title and specification",
@@ -73,6 +77,8 @@ class ComponentCreate(ComponentBase):
     pass
 
 class ComponentUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     name: str | None = Field(
         default=None,
         min_length=1, max_length=120,
@@ -100,8 +106,18 @@ class ComponentUpdate(BaseModel):
     )
     location_id: int | None = Field(
         default=None,
-        description="Updated storage location ID"
+        description="Updated storage location ID (pass null to unassign)"
     )
+
+    @field_validator(
+        "name", "category", "package_type","min_threshold", "unit_price", mode="before"
+    )
+    @classmethod
+    def reject_explicit_null(cls, value):
+        if value is None:
+            raise ValueError("Field cannot be null")
+        return value
+
 
 class StockAdjustment(BaseModel):
     adjustment: int = Field(
@@ -116,7 +132,7 @@ class ComponentResponse(ComponentBase):
         description="Nested physical storage location details"
     )
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, str_strip_whitespace=True)
 
     @computed_field(description="True if quantity is at or below min_threshold")
     @property
@@ -165,6 +181,8 @@ class ShortageDetail(BaseModel):
     missing: int = Field(description="Net shortage count (required - available)")
 
 class ProjectCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     name: str = Field(
         min_length=1, max_length=120,
         description="Hardware project or PCB assembly title",
@@ -204,14 +222,15 @@ class ProjectResponse(BaseModel):
         result =[]
         for item in self.items:
             if item.missing_quantity > 0:
-                short_item = ShortageDetail(
-                    component_id=item.component_id,
-                    component_name=item.component.name,
-                    required=item.quantity_required,
-                    available=item.component.quantity,
-                    missing=item.missing_quantity
+                result.append( 
+                    ShortageDetail(
+                        component_id=item.component_id,
+                        component_name=item.component.name,
+                        required=item.quantity_required,
+                        available=item.component.quantity,
+                        missing=item.missing_quantity
+                    )
                 )
-                result.append(short_item)
         return result
 
 class BuildExecutionResponse(BaseModel):
