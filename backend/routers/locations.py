@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from typing import Annotated
 
@@ -46,7 +47,14 @@ def create_location(location_in: LocationCreate, db: DatabaseDep):
 
     db_loc = StorageLocation(**location_in.model_dump())
     db.add(db_loc)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This exact cabinet/drawer/compartment combination already exists"
+        ) from exc
     db.refresh(db_loc)
     return db_loc
 
@@ -73,4 +81,3 @@ def delete_location(location_id: int, db: DatabaseDep):
 
     db.delete(loc)
     db.commit()
-    

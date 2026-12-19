@@ -25,11 +25,16 @@ def scan_resistor(
             detail=f"Uploaded image size is {image.size / 1_000_000:.2f} MB, which exceeds the maximum size of 10MB."
         )
 
-    image_bytes = image.file.read()
+    image_bytes = image.file.read(MAX_IMAGE_SIZE + 1)
     if not image_bytes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Uploaded image file is empty. Please provide a valid image."
+        )
+    if len(image_bytes) > MAX_IMAGE_SIZE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Uploaded image size exceeds the maximum size of 10MB."
         )
 
     result = decode_resistor_image(image_bytes, filename=image.filename)
